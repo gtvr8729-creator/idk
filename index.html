@@ -1,0 +1,781 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>BEAR ALPHA WEB</title>
+<style>
+html,body{
+  margin:0;
+  height:100%;
+  overflow:hidden;
+  background:#070707;
+  color:white;
+  font-family:Arial,Helvetica,sans-serif;
+  touch-action:none;
+  user-select:none;
+}
+canvas{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  background:#111;
+  image-rendering:pixelated;
+}
+.screen{
+  position:fixed;
+  inset:0;
+  z-index:20;
+  display:none;
+  background:linear-gradient(#171717,#030303);
+  place-items:center;
+  text-align:center;
+}
+#menu{display:grid}
+.panel{
+  width:min(92vw,520px);
+  background:#111;
+  border:4px solid #444;
+  box-shadow:0 0 35px #000;
+  padding:20px;
+}
+h1{
+  margin:5px;
+  color:#a00000;
+  font-size:58px;
+  text-shadow:4px 4px #000;
+  letter-spacing:3px;
+}
+button{
+  background:#222;
+  color:white;
+  border:3px solid #666;
+  padding:14px 20px;
+  margin:7px;
+  font-size:20px;
+  border-radius:4px;
+}
+button:active{background:#555}
+.small{font-size:14px;color:#aaa}
+#hud{
+  position:fixed;
+  left:10px;
+  top:10px;
+  z-index:5;
+  font-size:17px;
+  text-shadow:2px 2px #000;
+}
+#taskBox{
+  position:fixed;
+  right:10px;
+  top:10px;
+  z-index:5;
+  width:230px;
+  background:#000a;
+  border:2px solid #555;
+  padding:10px;
+  font-size:14px;
+}
+#message{
+  position:fixed;
+  left:50%;
+  top:22%;
+  transform:translateX(-50%);
+  z-index:8;
+  background:#000c;
+  border:2px solid #777;
+  padding:12px 18px;
+  display:none;
+  font-size:18px;
+}
+#joy{
+  position:fixed;
+  left:22px;
+  bottom:25px;
+  width:130px;
+  height:130px;
+  border-radius:50%;
+  border:3px solid #777;
+  background:#ffffff22;
+  z-index:6;
+}
+#stick{
+  position:absolute;
+  left:42px;
+  top:42px;
+  width:45px;
+  height:45px;
+  border-radius:50%;
+  background:#aaa;
+}
+#useBtn,#flashBtn,#runBtn{
+  position:fixed;
+  z-index:6;
+  right:20px;
+  width:135px;
+}
+#useBtn{bottom:165px}
+#flashBtn{bottom:95px}
+#runBtn{bottom:25px}
+.shopGrid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+.skin{
+  border:2px solid #555;
+  background:#191919;
+  padding:10px;
+}
+.locked{opacity:.55}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud"></div>
+<div id="taskBox"></div>
+<div id="message"></div>
+
+<div id="joy"><div id="stick"></div></div>
+<button id="useBtn">USE</button>
+<button id="flashBtn">FLASH</button>
+<button id="runBtn">RUN</button>
+
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1>BEAR</h1>
+    <h2>ALPHA WEB</h2>
+    <p class="small">2009-style browser survival game</p>
+    <button onclick="startGame()">PLAY</button>
+    <button onclick="openShop()">SKINS</button>
+    <button onclick="resetSave()">RESET SAVE</button>
+    <p id="menuCoins"></p>
+  </div>
+</div>
+
+<div id="shop" class="screen">
+  <div class="panel">
+    <h1 style="font-size:38px">SKINS</h1>
+    <p id="shopCoins"></p>
+    <div id="skinList" class="shopGrid"></div>
+    <button onclick="showMenu()">BACK</button>
+  </div>
+</div>
+
+<div id="dead" class="screen">
+  <div class="panel">
+    <h1>YOU DIED</h1>
+    <p>Bear found you.</p>
+    <button onclick="startGame()">RETRY</button>
+    <button onclick="showMenu()">MENU</button>
+  </div>
+</div>
+
+<div id="win" class="screen">
+  <div class="panel">
+    <h1 style="color:#0f0">SURVIVED</h1>
+    <p id="rewardText"></p>
+    <button onclick="startGame()">PLAY AGAIN</button>
+    <button onclick="showMenu()">MENU</button>
+  </div>
+</div>
+
+<script>
+const c=document.getElementById("c");
+const x=c.getContext("2d");
+const hud=document.getElementById("hud");
+const taskBox=document.getElementById("taskBox");
+const msg=document.getElementById("message");
+
+let W,H;
+function resize(){
+  W=c.width=innerWidth;
+  H=c.height=innerHeight;
+}
+resize();
+onresize=resize;
+
+const SAVE_KEY="bear_alpha_web_save_v1";
+
+let save=loadSave();
+
+function loadSave(){
+  try{
+    let s=JSON.parse(localStorage.getItem(SAVE_KEY));
+    if(s)return s;
+  }catch(e){}
+  return {
+    coins:0,
+    owned:["Classic"],
+    equipped:"Classic",
+    wins:0
+  };
+}
+
+function saveGame(){
+  localStorage.setItem(SAVE_KEY,JSON.stringify(save));
+  updateMenuCoins();
+}
+
+function resetSave(){
+  localStorage.removeItem(SAVE_KEY);
+  save=loadSave();
+  updateMenuCoins();
+  alert("Save reset.");
+}
+
+function updateMenuCoins(){
+  menuCoins.textContent="Coins: "+save.coins+" | Skin: "+save.equipped;
+}
+
+function hideAll(){
+  menu.style.display="none";
+  shop.style.display="none";
+  dead.style.display="none";
+  win.style.display="none";
+}
+
+function showMenu(){
+  game=false;
+  hideAll();
+  menu.style.display="grid";
+  updateMenuCoins();
+}
+
+function say(text){
+  msg.textContent=text;
+  msg.style.display="block";
+  clearTimeout(say.timer);
+  say.timer=setTimeout(()=>msg.style.display="none",1800);
+}
+
+const skins=[
+  {name:"Classic",cost:0,color:"#5a2d18",eye:"#ff0000"},
+  {name:"Rotten",cost:50,color:"#355025",eye:"#aaff00"},
+  {name:"Void",cost:120,color:"#151020",eye:"#aa00ff"},
+  {name:"Golden",cost:250,color:"#bd8b16",eye:"#ffff00"},
+  {name:"Static",cost:400,color:"#777777",eye:"#00ffff"},
+  {name:"Blood",cost:666,color:"#220000",eye:"#ff1111"}
+];
+
+function openShop(){
+  hideAll();
+  shop.style.display="grid";
+  renderShop();
+}
+
+function renderShop(){
+  shopCoins.textContent="Coins: "+save.coins;
+  skinList.innerHTML="";
+  skins.forEach(s=>{
+    let owned=save.owned.includes(s.name);
+    let div=document.createElement("div");
+    div.className="skin"+(owned?"":" locked");
+    div.innerHTML=
+      "<b>"+s.name+"</b><br>"+
+      "Cost: "+s.cost+"<br>"+
+      "<div style='height:35px;background:"+s.color+";border:2px solid #000;margin:6px'></div>";
+    let b=document.createElement("button");
+    b.textContent=owned?(save.equipped==s.name?"EQUIPPED":"EQUIP"):"BUY";
+    b.onclick=()=>{
+      if(owned){
+        save.equipped=s.name;
+        saveGame();
+        renderShop();
+      }else{
+        if(save.coins>=s.cost){
+          save.coins-=s.cost;
+          save.owned.push(s.name);
+          save.equipped=s.name;
+          saveGame();
+          renderShop();
+        }else{
+          say("Not enough coins.");
+        }
+      }
+    };
+    div.appendChild(b);
+    skinList.appendChild(div);
+  });
+}
+
+updateMenuCoins();
+
+let game=false,last=0;
+let player,bear,exitDoor;
+let walls=[],objects=[];
+let keys={},mx=0,my=0;
+let flashlight=true,running=false;
+let timer=140;
+let tasks={cheese:false,key:false,fuse:false,button:false,exit:false};
+let stamina=100;
+let noise=0;
+  function startGame(){
+  hideAll();
+  game=true;
+  timer=140;
+  stamina=100;
+  noise=0;
+  flashlight=true;
+  running=false;
+
+  player={
+    x:80,
+    y:80,
+    s:22,
+    hp:100,
+    baseSpeed:2.55
+  };
+
+  bear={
+    x:W-100,
+    y:H-120,
+    s:40,
+    speed:1.35,
+    rage:0,
+    targetX:W-100,
+    targetY:H-120
+  };
+
+  tasks={cheese:false,key:false,fuse:false,button:false,exit:false};
+
+  makeMap();
+
+  last=performance.now();
+  requestAnimationFrame(loop);
+}
+
+function makeMap(){
+  walls=[];
+  objects=[];
+
+  walls.push({x:0,y:0,w:W,h:25});
+  walls.push({x:0,y:H-25,w:W,h:25});
+  walls.push({x:0,y:0,w:25,h:H});
+  walls.push({x:W-25,y:0,w:25,h:H});
+
+  for(let i=0;i<18;i++){
+    let vertical=Math.random()<.5;
+    walls.push({
+      x:80+Math.random()*(W-180),
+      y:80+Math.random()*(H-180),
+      w:vertical?28:90+Math.random()*170,
+      h:vertical?90+Math.random()*170:28
+    });
+  }
+
+  objects.push(makeObj("cheese","CHEESE",randX(),randY(),"#ffff55"));
+  objects.push(makeObj("key","KEY",randX(),randY(),"#ffaa00"));
+  objects.push(makeObj("fuse","FUSE",randX(),randY(),"#00ffff"));
+  objects.push(makeObj("button","BUTTON",randX(),randY(),"#ff3333"));
+  exitDoor=makeObj("exit","EXIT",W-80,50,"#00ff55");
+  objects.push(exitDoor);
+}
+
+function randX(){return 60+Math.random()*(W-120)}
+function randY(){return 70+Math.random()*(H-140)}
+
+function makeObj(type,name,x,y,color){
+  return {
+    type:type,
+    name:name,
+    x:x,
+    y:y,
+    s:28,
+    color:color,
+    done:false
+  };
+}
+
+function loop(now){
+  if(!game)return;
+  let dt=now-last;
+  last=now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function update(dt){
+  timer-=dt/1000;
+  if(timer<=0){
+    lose("TIME RAN OUT");
+    return;
+  }
+
+  updatePlayer(dt);
+  updateBear(dt);
+  updateTasks();
+
+  if(player.hp<=0){
+    lose("YOU DIED");
+  }
+}
+
+function updatePlayer(dt){
+  let dx=0,dy=0;
+
+  if(keys.w||keys.arrowup)dy--;
+  if(keys.s||keys.arrowdown)dy++;
+  if(keys.a||keys.arrowleft)dx--;
+  if(keys.d||keys.arrowright)dx++;
+
+  dx+=mx;
+  dy+=my;
+
+  let len=Math.hypot(dx,dy);
+
+  running=(runBtn.pressed||keys.shift)&&stamina>2&&len>0;
+
+  let speed=player.baseSpeed*(running?1.7:1);
+
+  if(running){
+    stamina-=0.55;
+    noise+=0.9;
+  }else{
+    stamina=Math.min(100,stamina+0.22);
+    noise=Math.max(0,noise-0.08);
+  }
+
+  if(len>0){
+    moveEntity(player,dx/len*speed,dy/len*speed);
+    noise+=running?0.14:0.04;
+  }
+}
+
+function updateBear(dt){
+  let dx=player.x-bear.x;
+  let dy=player.y-bear.y;
+  let dist=Math.hypot(dx,dy)||1;
+
+  let canSee=dist<260 || noise>35 || flashlight&&dist<410;
+
+  if(canSee){
+    bear.targetX=player.x;
+    bear.targetY=player.y;
+    bear.rage=Math.min(100,bear.rage+0.55);
+  }else{
+    bear.rage=Math.max(0,bear.rage-0.18);
+    if(Math.random()<0.012){
+      bear.targetX=randX();
+      bear.targetY=randY();
+    }
+  }
+
+  let tx=bear.targetX-bear.x;
+  let ty=bear.targetY-bear.y;
+  let td=Math.hypot(tx,ty)||1;
+
+  let sp=bear.speed+(bear.rage/100)*1.35;
+  moveEntity(bear,tx/td*sp,ty/td*sp);
+
+  if(dist<38){
+    player.hp-=0.85+(bear.rage/100)*1.2;
+    bear.rage=100;
+  }
+}
+
+function updateTasks(){
+  let near=getNearObject();
+
+  if(near){
+    useBtn.textContent="USE "+near.name;
+  }else{
+    useBtn.textContent="USE";
+  }
+
+  tasks.exit=tasks.cheese&&tasks.key&&tasks.fuse&&tasks.button;
+}
+
+function getNearObject(){
+  let best=null;
+  let bd=9999;
+  for(let o of objects){
+    if(o.done)return;
+    let d=Math.hypot((player.x+player.s/2)-(o.x+o.s/2),(player.y+player.s/2)-(o.y+o.s/2));
+    if(d<48&&d<bd){
+      best=o;
+      bd=d;
+    }
+  }
+  return best;
+}
+
+function useNear(){
+  if(!game)return;
+
+  let o=getNearObject();
+  if(!o){
+    say("Nothing nearby.");
+    return;
+  }
+
+  if(o.type==="exit"){
+    if(tasks.exit){
+      winRound();
+    }else{
+      say("Exit is locked. Finish the puzzles.");
+    }
+    return;
+  }
+
+  if(o.type==="cheese"){
+    tasks.cheese=true;
+    o.done=true;
+    say("Cheese collected.");
+    rewardCoins(5);
+  }
+
+  if(o.type==="key"){
+    tasks.key=true;
+    o.done=true;
+    say("Key found.");
+    rewardCoins(5);
+  }
+
+  if(o.type==="fuse"){
+    tasks.fuse=true;
+    o.done=true;
+    say("Fuse restored.");
+    rewardCoins(8);
+  }
+
+  if(o.type==="button"){
+    tasks.button=true;
+    o.done=true;
+    bear.rage=100;
+    say("Button pressed. Bear is angry.");
+    rewardCoins(12);
+  }
+}
+
+function rewardCoins(n){
+  save.coins+=n;
+  saveGame();
+}
+
+function winRound(){
+  game=false;
+  let reward=35+Math.floor(timer/3);
+  save.coins+=reward;
+  save.wins++;
+  saveGame();
+  rewardText.textContent="You earned "+reward+" coins.";
+  win.style.display="grid";
+}
+
+function lose(reason){
+  game=false;
+  dead.querySelector("p").textContent=reason;
+  dead.style.display="grid";
+}
+
+function moveEntity(e,dx,dy){
+  e.x+=dx;
+  for(let w of walls){
+    if(hitBox(e,w)){
+      e.x-=dx;
+      break;
+    }
+  }
+
+  e.y+=dy;
+  for(let w of walls){
+    if(hitBox(e,w)){
+      e.y-=dy;
+      break;
+    }
+  }
+
+  e.x=Math.max(25,Math.min(W-e.s-25,e.x));
+  e.y=Math.max(25,Math.min(H-e.s-25,e.y));
+}
+
+function hitBox(a,b){
+  return a.x<b.x+b.w &&
+         a.x+a.s>b.x &&
+         a.y<b.y+b.h &&
+         a.y+a.s>b.y;
+}
+
+function draw(){
+  drawFloor();
+  drawObjects();
+  drawWalls();
+  drawPlayer();
+  drawBear();
+  drawDarkness();
+  drawUI();
+}
+
+function drawFloor(){
+  x.fillStyle="#151515";
+  x.fillRect(0,0,W,H);
+
+  x.strokeStyle="#242424";
+  for(let gx=0;gx<W;gx+=45){
+    x.beginPath();
+    x.moveTo(gx,0);
+    x.lineTo(gx,H);
+    x.stroke();
+  }
+  for(let gy=0;gy<H;gy+=45){
+    x.beginPath();
+    x.moveTo(0,gy);
+    x.lineTo(W,gy);
+    x.stroke();
+  }
+
+  for(let i=0;i<35;i++){
+    x.fillStyle="rgba(255,255,255,.03)";
+    x.fillRect(Math.random()*W,Math.random()*H,2+Math.random()*8,2+Math.random()*8);
+  }
+}
+  function drawWalls(){
+  for(let w of walls){
+    x.fillStyle="#2b2b2b";
+    x.fillRect(w.x,w.y,w.w,w.h);
+    x.strokeStyle="#555";
+    x.strokeRect(w.x,w.y,w.w,w.h);
+  }
+}
+
+function drawObjects(){
+  for(let o of objects){
+    if(o.done)continue;
+
+    if(o.type==="exit"&&!tasks.exit){
+      x.fillStyle="#333";
+    }else{
+      x.fillStyle=o.color;
+    }
+
+    x.fillRect(o.x,o.y,o.s,o.s);
+    x.strokeStyle="#000";
+    x.strokeRect(o.x,o.y,o.s,o.s);
+
+    x.fillStyle="white";
+    x.font="11px Arial";
+    x.fillText(o.name,o.x-6,o.y-5);
+  }
+}
+
+function drawPlayer(){
+  x.fillStyle="#3b6cff";
+  x.fillRect(player.x,player.y,player.s,player.s);
+  x.fillStyle="#ffe0bd";
+  x.fillRect(player.x+5,player.y-10,12,10);
+}
+
+function drawBear(){
+  let s=skins.find(v=>v.name===save.equipped)||skins[0];
+
+  x.fillStyle=s.color;
+  x.fillRect(bear.x,bear.y,bear.s,bear.s);
+
+  x.fillStyle="#111";
+  x.fillRect(bear.x+5,bear.y-12,12,12);
+  x.fillRect(bear.x+24,bear.y-12,12,12);
+
+  x.fillStyle=s.eye;
+  x.fillRect(bear.x+8,bear.y+11,6,6);
+  x.fillRect(bear.x+26,bear.y+11,6,6);
+
+  x.fillStyle="#000";
+  x.fillRect(bear.x+15,bear.y+24,10,6);
+
+  if(bear.rage>70){
+    x.strokeStyle="red";
+    x.lineWidth=3;
+    x.strokeRect(bear.x-5,bear.y-5,bear.s+10,bear.s+10);
+  }
+}
+
+function drawDarkness(){
+  if(flashlight){
+    let cx=player.x+player.s/2;
+    let cy=player.y+player.s/2;
+    let g=x.createRadialGradient(cx,cy,60,cx,cy,330);
+    g.addColorStop(0,"rgba(0,0,0,0)");
+    g.addColorStop(1,"rgba(0,0,0,.94)");
+    x.fillStyle=g;
+    x.fillRect(0,0,W,H);
+  }else{
+    x.fillStyle="rgba(0,0,0,.88)";
+    x.fillRect(0,0,W,H);
+  }
+
+  if(Math.random()<.035){
+    x.fillStyle="rgba(255,0,0,.16)";
+    x.fillRect(0,0,W,H);
+  }
+}
+
+function drawUI(){
+  hud.innerHTML=
+    "BEAR ALPHA WEB<br>"+
+    "TIME: "+Math.ceil(timer)+"<br>"+
+    "HP: "+Math.ceil(player.hp)+"<br>"+
+    "COINS: "+save.coins+"<br>"+
+    "STAMINA: "+Math.ceil(stamina)+"<br>"+
+    "BEAR RAGE: "+Math.ceil(bear.rage);
+
+  taskBox.innerHTML=
+    "<b>PUZZLES</b><br>"+
+    (tasks.cheese?"✅":"❌")+" Find Cheese<br>"+
+    (tasks.key?"✅":"❌")+" Get Key<br>"+
+    (tasks.fuse?"✅":"❌")+" Fix Fuse<br>"+
+    (tasks.button?"✅":"❌")+" Press Button<br>"+
+    (tasks.exit?"✅":"❌")+" Exit Open";
+}
+
+onkeydown=e=>{
+  keys[e.key.toLowerCase()]=true;
+};
+
+onkeyup=e=>{
+  keys[e.key.toLowerCase()]=false;
+};
+
+useBtn.onclick=useNear;
+flashBtn.onclick=()=>{
+  flashlight=!flashlight;
+  say("Flashlight "+(flashlight?"on":"off"));
+};
+
+runBtn.onpointerdown=()=>{
+  runBtn.pressed=true;
+};
+runBtn.onpointerup=()=>{
+  runBtn.pressed=false;
+};
+runBtn.onpointercancel=()=>{
+  runBtn.pressed=false;
+};
+
+joy.addEventListener("touchmove",e=>{
+  let r=joy.getBoundingClientRect();
+  let touch=e.touches[0];
+  let dx=touch.clientX-(r.left+65);
+  let dy=touch.clientY-(r.top+65);
+  let d=Math.hypot(dx,dy)||1;
+  let lim=Math.min(d,45);
+  mx=dx/d;
+  my=dy/d;
+  stick.style.left=42+mx*lim+"px";
+  stick.style.top=42+my*lim+"px";
+  e.preventDefault();
+},{passive:false});
+
+joy.addEventListener("touchend",()=>{
+  mx=0;
+  my=0;
+  stick.style.left="42px";
+  stick.style.top="42px";
+});
+
+showMenu();
+</script>
+</body>
+</html>
